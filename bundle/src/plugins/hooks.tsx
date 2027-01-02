@@ -26,7 +26,7 @@ import { ActionSheet, ActionSheetRow } from "@metro/common/components";
 import type { ReactElement, ReactNode } from "react";
 import { Linking, NativeModules, processColor, Share } from "react-native";
 
-import { dispatchSoon, getStore, moduleAt } from "./common";
+import { afterRender, dispatchSoon, getStore, moduleAt } from "./common";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Discord's modules
@@ -474,17 +474,32 @@ export interface MessageAction {
 const messageActions = new Map<string, MessageAction>();
 let unpatchSheet: (() => void) | null = null;
 
-function findSheet(element: any): any {
-    if (!element || typeof element !== "object") return;
+function isActionSheetType(type: any): boolean {
+    if (!type) return false;
+    if (type === ActionSheet || type.type === ActionSheet || type.render === ActionSheet) return true;
+    const names = [
+        type.displayName,
+        type.name,
+        type.type?.displayName,
+        type.type?.name,
+        type.render?.displayName,
+        type.render?.name,
+    ];
+    return names.some(name => typeof name === "string" && name.includes("ActionSheet"));
+}
+
+function findSheet(element: any, seen = new Set<any>()): any {
+    if (!element || typeof element !== "object" || seen.has(element)) return;
+    seen.add(element);
     if (Array.isArray(element)) {
         for (const child of element) {
-            const found = findSheet(child);
+            const found = findSheet(child, seen);
             if (found) return found;
         }
         return;
     }
-    if (element.type === ActionSheet) return element;
-    return findSheet(element.props?.children);
+    if (isActionSheetType(element.type)) return element;
+    return findSheet(element.props?.children, seen);
 }
 
 function hideSheet() {
@@ -522,15 +537,13 @@ function EndcordActions({ message, channel }: { message: any; channel: any; }) {
 /** A row in the sheet that opens when you long-press a message */
 export function addMessageAction(action: MessageAction) {
     if (!unpatchSheet) {
-        const module = findByName("LongPressMessageActionSheet", false)
-            ?? moduleAt("modules/messages/native/long_press/LongPressMessageActionSheet.tsx");
-        if (typeof module?.default !== "function") throw new Error("Discord's message sheet wasn't found");
-        unpatchSheet = instead("default", module, (args: any[], Sheet: Function) => {
-            const tree = Reflect.apply(Sheet, undefined, args) as ReactElement;
+        const module = moduleAt("modules/messages/native/long_press/LongPressMessageActionSheet.tsx")
+            ?? findByName("LongPressMessageActionSheet", false);
+        const unpatch = module?.default && afterRender(module, "default", (props: any, tree: ReactElement) => {
             try {
-                const [{ message, channel }] = args;
-                const sheet = findSheet(tree);
-                if (sheet && message) {
+                const { message, channel } = props ?? {};
+                const sheet = message && findSheet(tree);
+                if (sheet) {
                     const children = [sheet.props.children].flat().filter(Boolean);
                     children.push(<EndcordActions key="endcord-actions" message={message} channel={channel} />);
                     sheet.props.children = children;
@@ -540,6 +553,8 @@ export function addMessageAction(action: MessageAction) {
             }
             return tree;
         });
+        if (!unpatch) throw new Error("Discord's message sheet wasn't found or its component format isn't supported");
+        unpatchSheet = unpatch;
     }
     messageActions.set(action.key, action);
     return () => {
