@@ -35,6 +35,7 @@ export default definePlugin({
                 { label: tx("Monospace"), value: "monospace" },
             ],
         },
+        quotationMarks: { type: "boolean", label: tx("Quotation marks"), description: tx("Add quotation marks around the quote text"), default: false },
         watermark: { type: "string", label: tx("Watermark"), description: tx("Custom watermark text (max 32 characters)"), default: "Made with Endcord" },
         grayscale: { type: "boolean", label: tx("Grayscale"), description: tx("Enable grayscale by default"), default: true },
         showWatermark: { type: "boolean", label: tx("Show Watermark"), description: tx("Show watermark by default"), default: false },

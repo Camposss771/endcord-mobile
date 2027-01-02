@@ -86,6 +86,7 @@ async function sendPicture(channelId: string, filename: string, bytes: Uint8Arra
 interface CardStore {
     grayscale: boolean;
     showWatermark: boolean;
+    quotationMarks: boolean;
     watermark: string;
     quoteFont: string;
 }
@@ -101,7 +102,8 @@ export function QuoteCardPage({ message, store, close }: { message: any; store: 
     const canGray = !!(S.Filter && S.FeColorMatrix);
 
     const author = message.author ?? {};
-    const quote = quoteText(message.content ?? "", id => getUser(id)?.username);
+    const rawQuote = quoteText(message.content ?? "", id => getUser(id)?.username);
+    const quote = store.quotationMarks ? `“${rawQuote}”` : rawQuote;
     const layout = layoutQuote(quote);
     const font = typeof store.quoteFont === "string" && store.quoteFont ? store.quoteFont : "sans-serif-light";
     const centerX = CANVAS.quoteAreaX + CANVAS.quoteAreaWidth / 2;
@@ -172,6 +174,7 @@ export function QuoteCardPage({ message, store, close }: { message: any; store: 
                 </S.Svg>
             </View>
             <TableRowGroup title={t("Picture")}>
+                <TableSwitchRow label={t("Quotation marks")} value={!!store.quotationMarks} onValueChange={(v: boolean) => { store.quotationMarks = v; }} />
                 {canGray && <TableSwitchRow label={t("Grayscale")} value={gray} onValueChange={(v: boolean) => {
                     setGray(v);
                     store.grayscale = v;
